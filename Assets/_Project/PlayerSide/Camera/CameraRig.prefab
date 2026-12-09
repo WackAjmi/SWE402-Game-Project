@@ -255,7 +255,7 @@ MonoBehaviour:
     m_Bits: 1
   m_VolumeTrigger: {fileID: 0}
   m_VolumeFrameworkUpdateModeOption: 2
-  m_RenderPostProcessing: 0
+  m_RenderPostProcessing: 1
   m_Antialiasing: 0
   m_AntialiasingQuality: 2
   m_StopNaN: 0
@@ -453,3 +453,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6a80adfcdcaa7e94e81b7638f8ff9336, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Game.PlayerSide::Hollow.PlayerSide.CameraTargetFinder
+  spotlightHeight: 2.5
+  panInTime: 0.6
+  panOutTime: 0.5

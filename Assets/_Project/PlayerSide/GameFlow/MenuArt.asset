@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 53a73f04ef6f40b19c5f96b10716f77f, type: 3}
   m_Name: MenuArt
   m_EditorClassIdentifier: Game.PlayerSide::Hollow.PlayerSide.GameFlow.MenuArt
-  font: {fileID: 12800000, guid: f152d3abd92fc45498507cd87cf825f1, type: 3}
+  font: {fileID: 12800000, guid: da3c04c29eb2bc04b9f3b8a8b2760f09, type: 3}
   gameTitle: Hallowed Summoner
   titleBackground: {fileID: 21300000, guid: bc34041cfd8f4090844326a7348297e2, type: 3}
   titleFleurTop: {fileID: 21300000, guid: 7027739af45d47cf801979def1b50aa6, type: 3}
@@ -36,6 +36,12 @@ MonoBehaviour:
   divider: {fileID: 21300000, guid: 6898c9b59910459eb917264690389114, type: 3}
   sliderHandle: {fileID: 21300000, guid: 03b4c1ce6ac54d329513534dc3bed86f, type: 3}
   deathBackground: {fileID: 21300000, guid: df096fb0634a4fbf91fbaf11f8f229ea, type: 3}
+  controllerOutline: {fileID: 21300000, guid: 1bc1cee7fe4f429d80da8282e9706c12, type: 3}
+  buttonCross: {fileID: 21300000, guid: 683ace237b7348b3b3ec3a0da7a5e302, type: 3}
+  buttonSquare: {fileID: 21300000, guid: deb1829e72274f82a23979598f79f843, type: 3}
+  buttonTriangle: {fileID: 21300000, guid: 79fd6a34f97f43f58c60d45520a0cb0f, type: 3}
+  buttonCircle: {fileID: 21300000, guid: 54504451f41149aba9bba6cae368e156, type: 3}
+  buttonR2: {fileID: 21300000, guid: 3c6bb958819b46c9a5e60d9a8d0a76e8, type: 3}
   selectSound: {fileID: 8300000, guid: 3c4ece8950ab441598c10bd49b236c23, type: 3}
   confirmSound: {fileID: 8300000, guid: 3c4ece8950ab441598c10bd49b236c23, type: 3}
   uiVolume: 0.7

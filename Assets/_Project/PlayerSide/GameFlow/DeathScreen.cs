@@ -8,7 +8,8 @@ using UnityEngine.UI;
 namespace Hollow.PlayerSide.GameFlow
 {
     /// <summary>
-    /// Shown a moment after the Knight dies: Retry (restarts the arena from the tunnel) or Quit to Title.
+    /// Shown a moment after the Knight dies: Retry (restarts the arena from the tunnel, without the
+    /// totem's upgrades) or Quit to Title.
     /// The Knight's own sandbox respawn must be off in this scene (the menu tool does that).
     /// </summary>
     public class DeathScreen : MonoBehaviour
@@ -92,6 +93,7 @@ namespace Hollow.PlayerSide.GameFlow
             if (leaving) return;
             leaving = true;
             GameSession.Attempts++;
+            GameSession.ResetRun();   // dying loses the totem's upgrades
             StartCoroutine(SceneFlow.FadeAndLoad(black, SceneManager.GetActiveScene().name, 0.5f));
         }
 

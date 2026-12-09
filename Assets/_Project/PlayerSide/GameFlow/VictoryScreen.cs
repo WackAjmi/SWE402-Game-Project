@@ -9,8 +9,9 @@ using UnityEngine.UI;
 namespace Hollow.PlayerSide.GameFlow
 {
     /// <summary>
-    /// Shown a few seconds after the boss dies: VICTORY, the fight time and the number of attempts,
-    /// then Fight Again (restarts the arena) or Quit to Title.
+    /// VICTORY, the run's fight time and kills, then Fight Again (a fresh run) or Quit to Title.
+    /// With the totem room in the scene it waits for the totem's Leave option (ShowNow);
+    /// without it, it shows a few seconds after the boss dies.
     /// </summary>
     public class VictoryScreen : MonoBehaviour
     {
@@ -28,7 +29,7 @@ namespace Hollow.PlayerSide.GameFlow
         MenuBuilder ui;
         CanvasGroup group;
         List<Selectable> rows;
-        Text timeText, attemptsText;
+        Text timeText, killsText;
         Image black;
         float fightStart = -1f;
         bool leaving;
@@ -72,16 +73,16 @@ namespace Hollow.PlayerSide.GameFlow
             title.color = Color.white;
             MenuKit.Picture("Divider", root, art.divider, new Vector2(0f, 80f), 900f);
 
-            timeText = MenuKit.Label("Time", root, art.Font, "", 32, new Vector2(0f, 30f), new Vector2(800f, 50f));
-            attemptsText = MenuKit.Label("Attempts", root, art.Font, "", 32, new Vector2(0f, -15f), new Vector2(800f, 50f));
+            timeText = MenuKit.Label("Time", root, art.Font, "", 32, new Vector2(0f, 25f), new Vector2(800f, 50f));
+            killsText = MenuKit.Label("Kills", root, art.Font, "", 32, new Vector2(0f, -17f), new Vector2(800f, 50f));
 
             rows = new List<Selectable>
             {
-                ui.Button(root, "Fight Again", -95f, FightAgain),
-                ui.Button(root, "Quit to Title", -170f, QuitToTitle),
+                ui.Button(root, "Fight Again", -110f, FightAgain),
+                ui.Button(root, "Quit to Title", -185f, QuitToTitle),
             };
             MenuKit.LinkVertically(rows);
-            MenuKit.Picture("Fleur Bottom", root, art.menuFleurBottom, new Vector2(0f, -255f), 300f);
+            MenuKit.Picture("Fleur Bottom", root, art.menuFleurBottom, new Vector2(0f, -270f), 300f);
 
             var blackImage = MenuKit.FullScreen("Fade", canvas, Color.black);
             blackImage.color = new Color(0f, 0f, 0f, 0f);
@@ -92,14 +93,26 @@ namespace Hollow.PlayerSide.GameFlow
 
         void OnBossDied()
         {
-            if (!IsShowing && !DeathScreen.IsShowing && group != null) StartCoroutine(Show());
+            if (fightStart >= 0f) GameSession.FightSeconds += Time.time - fightStart;
+            fightStart = -1f;
+            GameSession.BossKills++;
+
+            // The totem room is built: the totem ends the run when the Knight chooses Leave.
+            if (UpgradeTotem.InScene) return;
+            if (!IsShowing && !DeathScreen.IsShowing && group != null) StartCoroutine(Show(delay));
         }
 
-        IEnumerator Show()
+        /// <summary>Shows the results at once (the totem's Leave option).</summary>
+        public void ShowNow()
+        {
+            if (!IsShowing && !DeathScreen.IsShowing && group != null) StartCoroutine(Show(0f));
+        }
+
+        IEnumerator Show(float wait)
         {
             IsShowing = true;
-            float seconds = fightStart >= 0f ? Time.time - fightStart : 0f;
-            yield return new WaitForSecondsRealtime(delay);
+            float seconds = GameSession.FightSeconds;
+            if (wait > 0f) yield return new WaitForSecondsRealtime(wait);
 
             // The fight is over: no more pausing or moving behind the screen.
             var playerMap = InputSystem.actions != null ? InputSystem.actions.FindActionMap("Player") : null;
@@ -109,8 +122,8 @@ namespace Hollow.PlayerSide.GameFlow
             int m = Mathf.FloorToInt(seconds / 60f);
             int s = Mathf.FloorToInt(seconds % 60f);
             timeText.text = $"Time   {m}:{s:00}";
-            int attempts = GameSession.Attempts + 1;
-            attemptsText.text = attempts == 1 ? "Won on the first attempt" : $"Attempts   {attempts}";
+            int kills = Mathf.Max(1, GameSession.BossKills);
+            killsText.text = kills == 1 ? "The Summoner falls" : $"The Summoner fell   {kills} times";
 
             group.alpha = 0f;
             group.gameObject.SetActive(true);
@@ -122,7 +135,8 @@ namespace Hollow.PlayerSide.GameFlow
         {
             if (leaving) return;
             leaving = true;
-            GameSession.Attempts = 0;   // a fresh fight
+            GameSession.Attempts = 0;   // a fresh run
+            GameSession.ResetRun();
             StartCoroutine(SceneFlow.FadeAndLoad(black, SceneManager.GetActiveScene().name, 0.5f));
         }
 

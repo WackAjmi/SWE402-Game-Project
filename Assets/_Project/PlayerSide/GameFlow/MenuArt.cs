@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Hollow.PlayerSide.GameFlow
 {
-    /// <summary>Sprites, sounds and text used by the title screen, pause menu and death screen.</summary>
+    /// <summary>Sprites, sounds and text used by the title screen, controls screen, pause menu and death screen.</summary>
     [CreateAssetMenu(menuName = "Hollow/Menu Art", fileName = "MenuArt")]
     public class MenuArt : ScriptableObject
     {
@@ -26,6 +26,15 @@ namespace Hollow.PlayerSide.GameFlow
         public Sprite divider;
         public Sprite sliderHandle;
         public Sprite deathBackground;
+
+        [Header("Controls screen")]
+        [Tooltip("The controller outline the button pictures are marked on.")]
+        public Sprite controllerOutline;
+        public Sprite buttonCross;
+        public Sprite buttonSquare;
+        public Sprite buttonTriangle;
+        public Sprite buttonCircle;
+        public Sprite buttonR2;
 
         [Header("Sounds")]
         public AudioClip selectSound;

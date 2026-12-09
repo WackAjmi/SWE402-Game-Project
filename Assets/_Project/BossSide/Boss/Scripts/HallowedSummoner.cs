@@ -10,12 +10,16 @@ namespace Hollow.BossSide.Boss
     ///   Dormant -> Intro -> Idle -> (choose attack)
     ///     Flame Throw:  ThrowCharge (floats down) -> ThrowRelease -> ThrowRecover -> Idle (drifts back up)
     ///     Rising Slam:  Rise -> SlamCharge -> SlamDrop -> Slam -> SlamRecover -> Return -> Idle
-    ///   Idle -> PhaseShift -> Idle   (once, at half health)
+    ///     Dash:         DashCharge (sinks to the Knight's height, shimmers) -> Dash (lunges sideways
+    ///                   past the Knight, hurting on contact) -> DashRecover -> Idle
+    ///   any  -> PhaseShift -> Idle   (once, the moment it reaches half health: untouchable, the
+    ///                                 Knight is held and the camera turns to it while it cries out)
     ///   any  -> Dead                 (health 0)
     ///
     /// Phase 2 shortens every charge-up and changes the slam's flame pattern from fixed
     /// spots with safe gaps to random marked spots. The boss talks to the rest of the game
-    /// only through GameEvents (intro finished, health, phase, death).
+    /// only through GameEvents (intro finished, health, phase, death). Its sounds (SummonerAudio)
+    /// listen to the C# events below.
     ///
     /// Transform origin = the tip of the tail while floating, the floor while slamming.
     /// Sprites face right; the visual is mirrored to face the Knight.
@@ -25,10 +29,11 @@ namespace Hollow.BossSide.Boss
         public enum State
         {
             Dormant, Intro, Idle, ThrowCharge, ThrowRelease, ThrowRecover,
-            Rise, SlamCharge, SlamDrop, Slam, SlamRecover, Return, PhaseShift, Dead
+            Rise, SlamCharge, SlamDrop, Slam, SlamRecover, Return, PhaseShift, Dead,
+            DashCharge, Dash, DashRecover
         }
 
-        enum Attack { None, Throw, Slam }
+        enum Attack { None, Throw, Slam, Dash }
 
         [Header("Parts (set by the setup tool)")]
         [SerializeField] BossSprites sprites;
@@ -41,9 +46,30 @@ namespace Hollow.BossSide.Boss
         [SerializeField] SpriteRenderer markerTemplate;
 
         [Header("Health")]
+        [Tooltip("Only used if Difficulty By Run is empty.")]
         [SerializeField] int maxHealth = 40;
-        [Tooltip("Phase 2 starts when health drops to this value or below.")]
-        [SerializeField] int phase2Health = 20;
+        [Tooltip("Phase 2 starts when health drops to this fraction of max health.")]
+        [SerializeField, Range(0.1f, 0.9f)] float phase2At = 0.5f;
+
+        [System.Serializable]
+        public struct RunTier
+        {
+            [Tooltip("The boss's max health in this fight.")]
+            public int health;
+            [Tooltip("Masks the Knight loses per hit (contact and flames).")]
+            public int damage;
+            public RunTier(int health, int damage) { this.health = health; this.damage = damage; }
+        }
+
+        [Header("Difficulty by run")]
+        [Tooltip("Row 1 is the first fight of a run, row 2 the rematch after the first kill, and so on. " +
+                 "Past the last row, the last row repeats. Dying starts a new run, back at row 1.")]
+        [SerializeField] RunTier[] difficultyByRun =
+        {
+            new RunTier(40, 1), new RunTier(60, 1), new RunTier(80, 1),
+            new RunTier(100, 2), new RunTier(140, 2), new RunTier(160, 2),
+            new RunTier(180, 3), new RunTier(220, 3), new RunTier(260, 3),
+        };
 
         [Header("Arena (world units)")]
         [SerializeField] float arenaMinX = 3f;
@@ -91,12 +117,35 @@ namespace Hollow.BossSide.Boss
         [SerializeField] int randomCount = 8;
         [SerializeField] float randomMinGap = 2.2f;
 
+        [Header("Dash (frames 11-16)")]
+        [Tooltip("How often the boss picks the dash; the throw and the slam share the rest.")]
+        [SerializeField, Range(0f, 1f)] float dashWeight = 0.3f;
+        [Tooltip("Seconds of warning (the boss sinks and shimmers). Phase 2 shortens it like the other charge-ups.")]
+        [SerializeField] float dashChargeTime = 0.75f;
+        [Tooltip("Height of the boss's body during the dash: low enough to hit a Knight on the ground, low enough to jump over.")]
+        [SerializeField] float dashLaneY = 1.3f;
+        [SerializeField] float dashSpeed = 30f;
+        [Tooltip("The dash aims this far past the Knight...")]
+        [SerializeField] float dashOvershoot = 5f;
+        [Tooltip("...but always travels between these distances (and stops at the arena's edge).")]
+        [SerializeField] Vector2 dashDistance = new Vector2(8f, 18f);
+        [SerializeField] float dashRecoverTime = 0.6f;
+        [Tooltip("The boss's hit area during the dash, relative to its origin when facing right (the body is horizontal).")]
+        [SerializeField] Vector2 dashHurtSize = new Vector2(3f, 1.3f);
+        [SerializeField] Vector2 dashHurtOffset = new Vector2(-0.6f, 2.4f);
+
         [Header("Phase 2")]
         [Tooltip("Charge-ups take this fraction of their phase 1 time.")]
         [SerializeField, Range(0.3f, 1f)] float phase2ChargeScale = 0.6f;
         [SerializeField, Range(0.3f, 1f)] float phase2IdleScale = 0.75f;
+        [Tooltip("The transition at half health: the boss can't be hurt, the Knight is held and the camera looks at the boss this long.")]
+        [SerializeField] float phaseShiftTime = 2.6f;
 
         [Header("Look")]
+        [Tooltip("With the Hollow/Sprite Lit FX material on the body, a hit flashes it white for this long.")]
+        [SerializeField] float hitFlashTime = 0.12f;
+        [SerializeField, Range(0f, 1f)] float hitFlashAmount = 0.8f;
+        [Tooltip("Without that material: a hit tints the body this colour instead.")]
         [SerializeField] Color hitTint = new Color(0.55f, 0.55f, 0.68f);
         [SerializeField] float hitTintTime = 0.07f;
         [SerializeField] float bobAmount = 0.1f;
@@ -113,12 +162,17 @@ namespace Hollow.BossSide.Boss
         Vector2 moveFrom, moveTo;
 
         int health;
+        int phase2Health;
+        int damage = 1;
         int phase = 1;
-        bool phase2Pending;
         float facing = 1f;
         Attack lastAttack;
         int sameAttackCount;
         float tintUntil;
+        static readonly int FlashAmountId = Shader.PropertyToID("_FlashAmount");
+        MaterialPropertyBlock flashBlock;
+        bool canFlash, shimmering;
+        float flashStart = -1f, flashLength, flashPeak;
         float contactCycle;
 
         readonly List<BossFlame> flames = new List<BossFlame>();
@@ -127,17 +181,47 @@ namespace Hollow.BossSide.Boss
         Transform projectileRoot;
         Vector2 hoverHurtSize, hoverHurtOffset;
 
+        /// <summary>Raised after every state change, with the state's planned length (the charge time for the charges).</summary>
+        public event System.Action<State, float> StateEntered;
+        /// <summary>Raised when the boss notices the Knight during its intro.</summary>
+        public event System.Action Noticed;
+        /// <summary>Raised when the thrown flame leaves the hand.</summary>
+        public event System.Action<BossFlame> FlameThrown;
+
         public State CurrentState => state;
         public int Health => health;
         public int Phase => phase;
+        /// <summary>Which fight of the run this is: 1 = the first, 2 = the first rematch, ...</summary>
+        public int Run => GameSession.BossKills + 1;
+        public int MaxHealth => maxHealth;
+        public int Damage => damage;
         public Team Team => Team.Boss;
         public bool IsInvulnerable => state == State.Dormant || state == State.Intro ||
                                       state == State.PhaseShift || state == State.Dead;
 
         // ---------- setup ----------
 
+        /// <summary>Health and damage for this fight of the run, from the Difficulty By Run table.</summary>
+        void ApplyDifficulty()
+        {
+            if (difficultyByRun != null && difficultyByRun.Length > 0)
+            {
+                var tier = difficultyByRun[Mathf.Clamp(GameSession.BossKills, 0, difficultyByRun.Length - 1)];
+                maxHealth = Mathf.Max(2, tier.health);
+                damage = Mathf.Max(1, tier.damage);
+            }
+            phase2Health = Mathf.Clamp(Mathf.RoundToInt(maxHealth * phase2At), 1, maxHealth - 1);
+
+            // Everything that hurts the Knight: touching the boss, and every flame (cloned from the template).
+            if (contactHitbox != null) contactHitbox.Damage = damage;
+            if (flameTemplate != null && flameTemplate.TryGetComponent(out Hitbox flameHitbox)) flameHitbox.Damage = damage;
+
+            if (logStates) Debug.Log($"[Summoner] Run {Run}: {maxHealth} HP, phase 2 at {phase2Health}, {damage} damage per hit.", this);
+        }
+
         void Awake()
         {
+            ApplyDifficulty();
             health = maxHealth;
             projectileRoot = new GameObject("Summoner Projectiles").transform;
             if (flameTemplate != null) flameTemplate.gameObject.SetActive(false);
@@ -146,6 +230,8 @@ namespace Hollow.BossSide.Boss
             if (contactHitbox != null) contactHitbox.gameObject.SetActive(false);
             if (hurtCollider != null) { hoverHurtSize = hurtCollider.size; hoverHurtOffset = hurtCollider.offset; }
             if (anim != null && sprites != null) anim.Play(sprites.idle);
+            canFlash = body != null && body.sharedMaterial != null && body.sharedMaterial.HasProperty(FlashAmountId);
+            flashBlock = new MaterialPropertyBlock();
         }
 
         void OnEnable() => GameEvents.EncounterStarted += OnEncounterStarted;
@@ -168,6 +254,7 @@ namespace Hollow.BossSide.Boss
             if (logStates) Debug.Log($"[Summoner] {state} -> {next} (HP {health}/{maxHealth}, phase {phase})", this);
             state = next;
             stateTime = 0f;
+            if (shimmering && next != State.DashCharge) SetShimmer(0f);
 
             switch (next)
             {
@@ -239,19 +326,59 @@ namespace Hollow.BossSide.Boss
                     break;
 
                 case State.PhaseShift:
+                    // Interrupts whatever attack was under way: nothing may hit the held Knight.
                     phase = 2;
-                    phase2Pending = false;
+                    ClearProjectiles();
+                    SetGroundedPose(false);
+                    FacePlayer();
                     anim.Play(sprites.notice);
-                    stateDuration = Mathf.Max(1f, sprites.notice.Duration + 0.3f);
+                    stateDuration = Mathf.Max(phaseShiftTime, sprites.notice.Duration + 0.3f);
+                    moveFrom = transform.position;
+                    moveTo = new Vector2(transform.position.x, hoverY);   // back to hovering from wherever the attack left it
                     Services.Feedback.Shake(Vector2.up, 0.4f);
+                    Flash(0.6f, 1f);   // a white burst as it changes
                     GameEvents.BossPhaseChanged?.Invoke(2);
                     GameEvents.BossRoared?.Invoke();
+                    GameEvents.BossSpotlight?.Invoke(transform, stateDuration);
                     break;
 
                 case State.Dead:
                     Die();
                     break;
+
+                case State.DashCharge:
+                    FacePlayer();   // the direction is locked from here
+                    anim.PlayOver(sprites.throwCharge, ChargeTime(dashChargeTime));
+                    stateDuration = ChargeTime(dashChargeTime);
+                    anim.transform.localPosition = Vector3.zero;
+                    moveFrom = transform.position;
+                    moveTo = new Vector2(transform.position.x, dashLaneY - dashHurtOffset.y);
+                    break;
+
+                case State.Dash:
+                {
+                    // Aim past the Knight, within the allowed distance and the arena.
+                    Transform player = Services.Player;
+                    float ahead = player != null ? Mathf.Max(0f, (player.position.x - transform.position.x) * facing) : 0f;
+                    float distance = Mathf.Clamp(ahead + dashOvershoot, dashDistance.x, dashDistance.y);
+                    float targetX = Mathf.Clamp(transform.position.x + facing * distance, arenaMinX, arenaMaxX);
+                    moveFrom = transform.position;
+                    moveTo = new Vector2(targetX, transform.position.y);
+                    stateDuration = Mathf.Abs(targetX - transform.position.x) / Mathf.Max(1f, dashSpeed);
+                    anim.PlayOver(sprites.throwRelease, Mathf.Max(0.15f, stateDuration));
+                    SetDashPose();
+                    Services.Feedback.Shake(new Vector2(facing, 0f), 0.25f);
+                    break;
+                }
+
+                case State.DashRecover:
+                    SetGroundedPose(false);   // back to the upright hit area
+                    anim.Play(sprites.throwRecover);
+                    stateDuration = dashRecoverTime;
+                    break;
             }
+
+            StateEntered?.Invoke(next, stateDuration);
         }
 
         void Update()
@@ -270,11 +397,7 @@ namespace Hollow.BossSide.Boss
                     FacePlayer();
                     Drift();
                     Bob();
-                    if (stateTime >= stateDuration)
-                    {
-                        if (phase2Pending) Enter(State.PhaseShift);
-                        else ChooseAttack();
-                    }
+                    if (stateTime >= stateDuration) ChooseAttack();
                     break;
 
                 case State.ThrowCharge:
@@ -325,7 +448,24 @@ namespace Hollow.BossSide.Boss
                     if (stateTime >= returnTime) Enter(State.Idle);
                     break;
 
+                case State.DashCharge:
+                    MoveOver(Mathf.Min(throwDescendTime, stateDuration), true);
+                    SetShimmer(0.3f + 0.25f * Mathf.Sin(stateTime * 30f));   // the warning: a white flicker
+                    if (stateTime >= stateDuration) Enter(State.Dash);
+                    break;
+
+                case State.Dash:
+                    MoveOver(stateDuration, false);   // straight and at full speed
+                    if (stateTime >= stateDuration) Enter(State.DashRecover);
+                    break;
+
+                case State.DashRecover:
+                    if (stateTime >= stateDuration) Enter(State.Idle);   // Idle drifts it back up to hover height
+                    break;
+
                 case State.PhaseShift:
+                    MoveOver(0.5f, true);
+                    if (anim.IsDone && anim.Current == sprites.notice) anim.Play(sprites.idle);
                     if (stateTime >= stateDuration) Enter(State.Idle);
                     break;
 
@@ -336,6 +476,7 @@ namespace Hollow.BossSide.Boss
 
             UpdateContactHitbox();
             UpdateTint();
+            UpdateFlash();
         }
 
         void UpdateIntro()
@@ -344,7 +485,7 @@ namespace Hollow.BossSide.Boss
             {
                 case 0:   // floating, hasn't noticed the Knight yet
                     Bob();
-                    if (stateTime >= introWait) { introStep = 1; stateTime = 0f; FacePlayer(); anim.Play(sprites.notice); }
+                    if (stateTime >= introWait) { introStep = 1; stateTime = 0f; FacePlayer(); anim.Play(sprites.notice); Noticed?.Invoke(); }
                     break;
                 case 1:   // notices
                     if (anim.IsDone) { introStep = 2; stateTime = 0f; anim.Play(sprites.idle); moveFrom = transform.position; moveTo = new Vector2(transform.position.x, hoverY); }
@@ -365,16 +506,29 @@ namespace Hollow.BossSide.Boss
         void ChooseAttack()
         {
             Transform player = Services.Player;
-            float distance = player != null ? Mathf.Abs(player.position.x - transform.position.x) : 8f;
-            float throwWeight = distance > 7f ? 0.65f : 0.35f;
-            Attack pick = Random.value < throwWeight ? Attack.Throw : Attack.Slam;
+            float dx = player != null ? player.position.x - transform.position.x : 8f;
+            float distance = Mathf.Abs(dx);
+
+            // Far away: mostly throws. Close: mostly slams. The dash needs room to run toward the Knight.
+            float room = dx >= 0f ? arenaMaxX - transform.position.x : transform.position.x - arenaMinX;
+            float throwW = (1f - dashWeight) * (distance > 7f ? 0.65f : 0.35f);
+            float slamW = (1f - dashWeight) - throwW;
+            float dashW = room >= dashDistance.x * 0.75f ? dashWeight : 0f;
 
             // Never the same attack more than twice in a row.
-            if (pick == lastAttack && sameAttackCount >= 2) pick = pick == Attack.Throw ? Attack.Slam : Attack.Throw;
+            if (sameAttackCount >= 2)
+            {
+                if (lastAttack == Attack.Throw) throwW = 0f;
+                else if (lastAttack == Attack.Slam) slamW = 0f;
+                else if (lastAttack == Attack.Dash) dashW = 0f;
+            }
+
+            float r = Random.value * (throwW + slamW + dashW);
+            Attack pick = r < throwW ? Attack.Throw : r < throwW + slamW ? Attack.Slam : Attack.Dash;
             sameAttackCount = pick == lastAttack ? sameAttackCount + 1 : 1;
             lastAttack = pick;
 
-            Enter(pick == Attack.Throw ? State.ThrowCharge : State.Rise);
+            Enter(pick == Attack.Throw ? State.ThrowCharge : pick == Attack.Slam ? State.Rise : State.DashCharge);
         }
 
         float ChargeTime(float phase1Time) => phase == 2 ? phase1Time * phase2ChargeScale : phase1Time;
@@ -463,7 +617,10 @@ namespace Hollow.BossSide.Boss
             // The boss has floated down so its hand is at the lane height: the flame flies straight
             // sideways toward the Knight's side (facing was locked when the charge began). Jump over it.
             Vector2 from = Mirrored(handOffset);
-            GetFlame()?.Launch(from, new Vector2(facing * flameSpeed, 0f), 4f, 0f, throwFlameSize);
+            var flame = GetFlame();
+            if (flame == null) return;
+            flame.Launch(from, new Vector2(facing * flameSpeed, 0f), 4f, 0f, throwFlameSize);
+            FlameThrown?.Invoke(flame);
         }
 
         // ---------- Rising Slam ----------
@@ -573,12 +730,21 @@ namespace Hollow.BossSide.Boss
         {
             if (IsInvulnerable) return;
             health = Mathf.Max(0, health - Mathf.Max(1, info.Amount));
+
+            // The hit that reaches half health stops there, and phase 2 begins at once.
+            bool shift = phase == 1 && phase2Health > 0 && health <= phase2Health;
+            if (shift) health = phase2Health;
+
             GameEvents.BossHealthChanged?.Invoke(health, maxHealth);
-            tintUntil = Time.time + hitTintTime;
-            if (body != null) body.color = hitTint;
+            if (canFlash) Flash(hitFlashTime, hitFlashAmount);
+            else
+            {
+                tintUntil = Time.time + hitTintTime;
+                if (body != null) body.color = hitTint;
+            }
 
             if (health == 0) { Enter(State.Dead); return; }
-            if (phase == 1 && health <= phase2Health) phase2Pending = true;   // takes effect after the current attack
+            if (shift) Enter(State.PhaseShift);
         }
 
         void UpdateTint()
@@ -588,10 +754,54 @@ namespace Hollow.BossSide.Boss
             body.color = Color.white;
         }
 
+        /// <summary>Sets the body's white flash directly (the dash warning's flicker). 0 turns it off.</summary>
+        void SetShimmer(float amount)
+        {
+            if (!canFlash) return;
+            shimmering = amount > 0f;
+            body.GetPropertyBlock(flashBlock);
+            flashBlock.SetFloat(FlashAmountId, amount);
+            body.SetPropertyBlock(flashBlock);
+        }
+
+        /// <summary>The dash frames are horizontal: a long, low hit area instead of the upright one.</summary>
+        void SetDashPose()
+        {
+            if (anim != null) anim.transform.localPosition = Vector3.zero;
+            if (hurtCollider == null) return;
+            hurtCollider.size = dashHurtSize;
+            hurtCollider.offset = new Vector2(dashHurtOffset.x * facing, dashHurtOffset.y);
+            if (contactHitbox != null && contactHitbox.TryGetComponent(out BoxCollider2D contact))
+            {
+                contact.size = dashHurtSize * 0.85f;
+                contact.offset = hurtCollider.offset;
+            }
+        }
+
+        /// <summary>Flashes the body toward white (needs the Hollow/Sprite Lit FX shader), fading over the given time.</summary>
+        void Flash(float seconds, float amount)
+        {
+            if (!canFlash) return;
+            flashStart = Time.time;
+            flashLength = Mathf.Max(0.01f, seconds);
+            flashPeak = amount;
+        }
+
+        void UpdateFlash()
+        {
+            if (!canFlash || flashStart < 0f) return;
+            float k = 1f - (Time.time - flashStart) / flashLength;
+            if (k <= 0f) { k = 0f; flashStart = -1f; }
+            body.GetPropertyBlock(flashBlock);
+            flashBlock.SetFloat(FlashAmountId, flashPeak * k);
+            body.SetPropertyBlock(flashBlock);
+        }
+
         void UpdateContactHitbox()
         {
             if (contactHitbox == null) return;
-            bool armed = state != State.Dormant && state != State.Intro && state != State.Dead;
+            bool armed = state != State.Dormant && state != State.Intro && state != State.Dead &&
+                         state != State.PhaseShift;   // the Knight is held still during the transition
             if (!armed) { if (contactHitbox.gameObject.activeSelf) contactHitbox.gameObject.SetActive(false); return; }
 
             // Re-arm now and then, so staying inside the boss keeps hurting (the Knight's i-frames still apply).
@@ -613,6 +823,7 @@ namespace Hollow.BossSide.Boss
             if (contactHitbox != null) contactHitbox.gameObject.SetActive(false);
             moveFrom = transform.position;
             if (body != null) body.color = Color.white;
+            Flash(0.5f, 1f);
             Services.Feedback.Shake(Vector2.down, 0.6f);
             GameEvents.BossDied?.Invoke();
         }

@@ -17,3 +17,5 @@
 *.unitypackage
 .DS_Store
 Thumbs.db
+/[Pp]rofiler[Cc]aptures/
+/Data/

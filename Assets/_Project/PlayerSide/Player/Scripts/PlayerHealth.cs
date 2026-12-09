@@ -26,6 +26,8 @@ namespace Hollow.PlayerSide
         [Tooltip("The sprite cycles through these while invulnerable. White = normal colours.")]
         [SerializeField] Color[] hurtColors = { new Color(1f, 0.25f, 0.25f), Color.white };
         [SerializeField] float hurtFlashStep = 0.08f;
+        [Tooltip("A white flash on the hit itself, before the blinking (needs the Knight Body material).")]
+        [SerializeField] float hurtWhiteFlash = 0.18f;
         [Tooltip("Brief freeze on every hit. Does nothing until the feedback step adds it.")]
         [SerializeField] float hitStop = 0.08f;
 
@@ -51,6 +53,7 @@ namespace Hollow.PlayerSide
         {
             controller = GetComponent<PlayerController>();
             flasher = GetComponent<SpriteFlasher>();
+            maxMasks += Mathf.Clamp(GameSession.BonusMasks, 0, GameSession.MaxBonusMasks);   // the totem's Mask upgrades
             masks = maxMasks;
             spawnPoint = transform.position;
         }
@@ -81,7 +84,11 @@ namespace Hollow.PlayerSide
             int away = info.KnockbackDir.x > 0.01f ? 1 : info.KnockbackDir.x < -0.01f ? -1 : -controller.Facing;
             controller.ApplyKnockback(away, knockbackSpeed, knockbackUpSpeed, knockbackTime);
 
-            if (flasher != null) flasher.Flash(hurtColors, invulnerableTime, hurtFlashStep);
+            if (flasher != null)
+            {
+                flasher.FlashWhite(hurtWhiteFlash);
+                flasher.Flash(hurtColors, invulnerableTime, hurtFlashStep);
+            }
         }
 
         /// <summary>Restores masks. The Focus heal will call this.</summary>

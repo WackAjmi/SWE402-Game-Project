@@ -113,6 +113,7 @@ namespace Hollow.PlayerSide
 
         GameObject activeHitbox;
         string currentState;
+        float heldUntil = -1f;
 
         public bool Grounded => grounded;
         public int Facing => facing;
@@ -134,7 +135,9 @@ namespace Hollow.PlayerSide
         /// <summary>While true the Knight can't move, jump, dash or attack (used by the Focus heal).</summary>
         public bool Rooted { get; set; }
         /// <summary>True when nothing else is going on: the Focus heal may start.</summary>
-        public bool CanFocus => !dead && grounded && !dashing && !IsAttacking && !InKnockback && !jumping;
+        public bool CanFocus => !dead && grounded && !dashing && !IsAttacking && !InKnockback && !jumping && !IsHeld;
+        /// <summary>True while the boss has the stage (its phase change): no control, facing the boss.</summary>
+        public bool IsHeld => Time.time < heldUntil;
 
         /// <summary>Called by PlayerHealth when the Knight is hit: interrupts everything and pushes him away.</summary>
         public void ApplyKnockback(int awayDir, float speed, float upSpeed, float duration)
@@ -202,17 +205,25 @@ namespace Hollow.PlayerSide
             dashAction = actions.FindAction("Player/Dash", false);
             if (dashAction == null) Debug.LogWarning("No 'Dash' action in PlayerControls, so dashing is off.");
 
+            // The totem's Nail upgrades: +1 damage per level, in every slash direction.
+            int nailBonus = Mathf.Clamp(GameSession.NailLevel, 0, GameSession.MaxNailLevel);
             foreach (var hb in new[] { slashSide, slashUp, slashDown })
-                if (hb != null) hb.SetActive(false);
+            {
+                if (hb == null) continue;
+                if (nailBonus > 0 && hb.TryGetComponent(out Hitbox nail)) nail.Damage += nailBonus;
+                hb.SetActive(false);
+            }
 
             if (slashSide != null && slashSide.TryGetComponent(out sideHitbox)) sideHitbox.OnHit += OnSideSlashHit;
             if (slashDown != null && slashDown.TryGetComponent(out downHitbox)) downHitbox.OnHit += OnDownSlashHit;
 
             Services.Player = transform;
+            GameEvents.BossSpotlight += OnBossSpotlight;
         }
 
         void OnDestroy()
         {
+            GameEvents.BossSpotlight -= OnBossSpotlight;
             if (sideHitbox != null) sideHitbox.OnHit -= OnSideSlashHit;
             if (downHitbox != null) downHitbox.OnHit -= OnDownSlashHit;
             if (Services.Player == transform) Services.Player = null;
@@ -228,6 +239,7 @@ namespace Hollow.PlayerSide
             if (jumpAction.WasPressedThisFrame()) lastJumpPressedTime = Time.time;
             if (attackAction.WasPressedThisFrame()) lastAttackPressedTime = Time.time;
             if (dashAction != null && dashAction.WasPressedThisFrame()) lastDashPressedTime = Time.time;
+            if (IsHeld) DropInput();
 
             TryAttack();
 
@@ -271,8 +283,8 @@ namespace Hollow.PlayerSide
                 return;
             }
 
-            // Focusing: standing still.
-            if (Rooted)
+            // Focusing, or held while the boss has the stage: standing still (falling if in the air).
+            if (Rooted || IsHeld)
             {
                 v.x = 0f;
                 v.y = Mathf.Max(v.y, -maxFallSpeed);
@@ -456,6 +468,32 @@ namespace Hollow.PlayerSide
         }
 
         // ---------- Facing and animation ----------
+
+        /// <summary>The boss takes the stage: stop everything, face it and wait.</summary>
+        void OnBossSpotlight(Transform boss, float seconds)
+        {
+            if (dead) return;
+            heldUntil = Time.time + seconds;
+            if (dashing) EndDash();
+            if (activeHitbox != null) EndHitbox();
+            attackEndTime = Time.time;
+            jumping = false;
+            canCutJump = false;
+            doubleJumpRising = false;
+            DropInput();
+            if (boss != null)
+            {
+                float dx = boss.position.x - transform.position.x;
+                if (Mathf.Abs(dx) > 0.1f) SetFacing(dx > 0f ? 1 : -1);
+            }
+        }
+
+        void DropInput()
+        {
+            moveInput = Vector2.zero;
+            jumpHeld = false;
+            lastJumpPressedTime = lastAttackPressedTime = lastDashPressedTime = -99f;
+        }
 
         void SetFacing(int dir)
         {

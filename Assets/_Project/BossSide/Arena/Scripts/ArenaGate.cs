@@ -5,7 +5,7 @@ namespace Hollow.BossSide.Arena
 {
     /// <summary>
     /// A gate that waits raised, slams down when the encounter starts and rises again
-    /// when the boss dies. The BoxCollider2D on this object (Ground layer) blocks the
+    /// when the boss dies (unless openWhenBossDies is off). The BoxCollider2D on this object (Ground layer) blocks the
     /// doorway only while the gate is down.
     /// </summary>
     [RequireComponent(typeof(BoxCollider2D))]
@@ -22,6 +22,8 @@ namespace Hollow.BossSide.Arena
         [SerializeField] float slamShake = 0.6f;
         [Tooltip("Testing only, until the boss exists: reopen this many seconds after closing (0 = never).")]
         [SerializeField] float autoOpenAfter = 0f;
+        [Tooltip("Rise when the boss dies. Off for the left gate: after a kill the only way on is right, to the totem.")]
+        [SerializeField] bool openWhenBossDies = true;
 
         BoxCollider2D blocker;
         AudioSource audioSource;
@@ -49,13 +51,18 @@ namespace Hollow.BossSide.Arena
         void OnEnable()
         {
             GameEvents.EncounterStarted += Close;
-            GameEvents.BossDied += Open;
+            GameEvents.BossDied += OnBossDied;
         }
 
         void OnDisable()
         {
             GameEvents.EncounterStarted -= Close;
-            GameEvents.BossDied -= Open;
+            GameEvents.BossDied -= OnBossDied;
+        }
+
+        void OnBossDied()
+        {
+            if (openWhenBossDies) Open();
         }
 
         [ContextMenu("Close")]

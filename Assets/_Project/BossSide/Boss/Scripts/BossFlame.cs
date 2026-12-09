@@ -23,8 +23,24 @@ namespace Hollow.BossSide.Boss
         float safeUntil;
         int groundMask;
         Hitbox hitbox;
+        AudioSource loop;
 
         public bool Active => gameObject.activeSelf;
+
+        /// <summary>A looping sound that travels with this flame (made on first use). Stops on every launch and despawn.</summary>
+        public AudioSource Loop
+        {
+            get
+            {
+                if (loop == null)
+                {
+                    loop = gameObject.AddComponent<AudioSource>();
+                    loop.playOnAwake = false;
+                    loop.loop = true;
+                }
+                return loop;
+            }
+        }
 
         void Awake()
         {
@@ -55,6 +71,7 @@ namespace Hollow.BossSide.Boss
             transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(vel.y, vel.x) * Mathf.Rad2Deg);
             dieAt = Time.time + lifetime;
             safeUntil = Time.time + ignoreWallsFor;
+            if (loop != null) loop.Stop();   // pooled: a slam flame mustn't keep a thrown flame's sound
             gameObject.SetActive(true);   // re-arms the Hitbox (one hit per launch)
         }
 

@@ -12,7 +12,8 @@ namespace Hollow.BossSide.Arena.EditorTools
     /// <summary>
     /// Tools > Hollow Warden > Add Hallowed Summoner
     /// 1. Creates (or refreshes) the BossSprites asset from Boss/Art/Frames and the flame sprite.
-    /// 2. Removes the Dummy Boss and puts the Hallowed Summoner in the arena, floating over the middle.
+    /// 2. Removes the Dummy Boss and puts the Hallowed Summoner in the arena, floating over the middle,
+    ///    with its sounds (see SummonerAudioTool).
     /// Running it again replaces the boss object; nothing else in the scene changes.
     /// </summary>
     public static class SummonerSetupTool
@@ -116,6 +117,8 @@ namespace Hollow.BossSide.Arena.EditorTools
             so.FindProperty("chargeGlow").objectReferenceValue = glow;
             so.FindProperty("markerTemplate").objectReferenceValue = marker;
             so.ApplyModifiedPropertiesWithoutUndo();
+            SummonerAudioTool.Assign(boss);   // its sounds
+            VisualPolishTool.ApplyBossMaterials(boss);   // white hit flash, glowing flames
 
             // The gates wait for the boss to die.
             foreach (var gate in Object.FindObjectsByType<ArenaGate>())
@@ -148,8 +151,8 @@ namespace Hollow.BossSide.Arena.EditorTools
                 AssetDatabase.CreateAsset(asset, SpritesAsset);
             }
 
-            // Frame numbers as agreed: idle 0-5, notice 6-10, throw 11-16, rise 17-20, charge 21-26, slam 27-30.
-            asset.idle.frames = Range(frames, 0, 5);
+            // Frame numbers as agreed: idle 0-2 (3-5 unused), notice 6-10, throw 11-16, rise 17-20, charge 21-26, slam 27-30.
+            asset.idle.frames = Range(frames, 0, 2);
             asset.notice.frames = Range(frames, 6, 10);
             asset.throwCharge.frames = Range(frames, 11, 12);
             asset.throwRelease.frames = Range(frames, 13, 15);

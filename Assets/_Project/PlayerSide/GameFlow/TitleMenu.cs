@@ -8,7 +8,8 @@ namespace Hollow.PlayerSide.GameFlow
 {
     /// <summary>
     /// The title screen: background art, the game's name between two fleurs, and
-    /// Start Game / Settings / Quit Game. Builds itself at runtime from a MenuArt asset.
+    /// Start Game / Settings / Quit Game. Start Game shows the controls screen first (Continue
+    /// goes on to the arena, Back returns here). Builds itself at runtime from a MenuArt asset.
     /// </summary>
     public class TitleMenu : MonoBehaviour
     {
@@ -16,12 +17,15 @@ namespace Hollow.PlayerSide.GameFlow
         [SerializeField] string arenaScene = SceneFlow.ArenaScene;
 
         MenuBuilder ui;
-        RectTransform mainPanel, settingsPanel;
+        RectTransform mainPanel, settingsPanel, controlsPanel;
+        CanvasGroup controlsGroup;
+        Selectable continueRow;
         List<Selectable> mainRows, settingsRows;
         Image black;
         AudioSource music;
         float musicFade;
-        bool leaving, inSettings;
+        bool leaving, inSettings, inControls;
+        Coroutine controlsFade;
 
         void Start()
         {
@@ -77,6 +81,20 @@ namespace Hollow.PlayerSide.GameFlow
             settingsRows = SettingsRows.Build(ui, settingsPanel, -70f, 75f, ShowMain);
             MenuKit.Picture("Fleur", settingsPanel, art.menuFleurBottom, new Vector2(0f, -300f), 300f);
 
+            // The controls screen, shown after Start Game.
+            if (art.controllerOutline != null)
+            {
+                controlsPanel = MenuKit.Stretch(MenuKit.Rect("Controls", canvas));
+                controlsGroup = controlsPanel.gameObject.AddComponent<CanvasGroup>();
+                var dim = MenuKit.FullScreen("Background", controlsPanel, Color.black);   // solid: the title screen doesn't show through
+                dim.raycastTarget = true;
+                ControlsCard.Build(controlsPanel, art);
+                continueRow = ui.Button(controlsPanel, "Continue", -330f, EnterArena);
+                continueRow.navigation = new Navigation { mode = Navigation.Mode.None };
+                MenuKit.Picture("Fleur", controlsPanel, art.menuFleurBottom, new Vector2(0f, -405f), 300f);
+                controlsPanel.gameObject.SetActive(false);
+            }
+
             black = MenuKit.FullScreen("Fade", canvas, Color.black);
         }
 
@@ -104,6 +122,7 @@ namespace Hollow.PlayerSide.GameFlow
         {
             if (leaving) return;
             if (inSettings && MenuKit.BackPressed()) { ui.PlayConfirm(); GameSettings.Save(); ShowMain(); }
+            if (inControls && MenuKit.BackPressed()) { ui.PlayConfirm(); HideControls(); }
             if (music != null && musicFade < 1f)
             {
                 musicFade = Mathf.MoveTowards(musicFade, 1f, Time.unscaledDeltaTime / 2f);
@@ -113,9 +132,36 @@ namespace Hollow.PlayerSide.GameFlow
 
         void StartGame()
         {
+            if (leaving || inControls) return;
+            if (controlsPanel == null) { EnterArena(); return; }
+            controlsFade = StartCoroutine(ShowControls());
+        }
+
+        IEnumerator ShowControls()
+        {
+            inControls = true;
+            mainPanel.gameObject.SetActive(false);
+            controlsGroup.alpha = 0f;
+            controlsPanel.gameObject.SetActive(true);
+            MenuKit.Select(continueRow);
+            yield return MenuKit.Fade(controlsGroup, 0f, 1f, 0.35f);
+        }
+
+        void HideControls()
+        {
+            if (controlsFade != null) { StopCoroutine(controlsFade); controlsFade = null; }
+            inControls = false;
+            controlsPanel.gameObject.SetActive(false);
+            mainPanel.gameObject.SetActive(true);
+            MenuKit.Select(mainRows[0]);
+        }
+
+        void EnterArena()
+        {
             if (leaving) return;
             leaving = true;
             GameSession.Attempts = 0;
+            GameSession.ResetRun();
             StartCoroutine(FadeMusicOut(0.8f));
             StartCoroutine(SceneFlow.FadeAndLoad(black, arenaScene, 0.8f));
         }

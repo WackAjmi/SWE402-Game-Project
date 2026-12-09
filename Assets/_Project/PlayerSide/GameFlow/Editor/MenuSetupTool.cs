@@ -63,6 +63,12 @@ namespace Hollow.PlayerSide.GameFlow.EditorTools
             if (art.divider == null) art.divider = LoadSprite("divider");
             if (art.sliderHandle == null) art.sliderHandle = LoadSprite("slider_handle");
             if (art.deathBackground == null) art.deathBackground = LoadSprite("death_bg");
+            if (art.controllerOutline == null) art.controllerOutline = LoadSprite("controls_controller");
+            if (art.buttonCross == null) art.buttonCross = LoadSprite("controls_cross");
+            if (art.buttonSquare == null) art.buttonSquare = LoadSprite("controls_square");
+            if (art.buttonTriangle == null) art.buttonTriangle = LoadSprite("controls_triangle");
+            if (art.buttonCircle == null) art.buttonCircle = LoadSprite("controls_circle");
+            if (art.buttonR2 == null) art.buttonR2 = LoadSprite("controls_r2");
             if (art.pointerFrames == null || art.pointerFrames.Length == 0 || art.pointerFrames[0] == null)
             {
                 var frames = new List<Sprite>();

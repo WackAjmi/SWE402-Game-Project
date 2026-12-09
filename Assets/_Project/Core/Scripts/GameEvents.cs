@@ -24,6 +24,8 @@ namespace Hollow.Core
         public static Action BossStaggered;
         public static Action BossRoared;                     // mixer ducking
         public static Action BossDied;
+        public static Action<Transform, float> BossSpotlight;  // the boss takes the stage for this many seconds:
+                                                               // the Knight is held still and the camera looks at it
 
         // Raised automatically by Hitbox on every damaging hit
         public static Action<Vector2, float> HitLanded;      // world position, strength 0..1
@@ -36,6 +38,7 @@ namespace Hollow.Core
             PlayerDied = null; GameStateChanged = null; EncounterStarted = null;
             BossIntroFinished = null; BossHealthChanged = null; BossPhaseChanged = null;
             BossStaggered = null; BossRoared = null; BossDied = null; HitLanded = null;
+            BossSpotlight = null;
         }
     }
 }
