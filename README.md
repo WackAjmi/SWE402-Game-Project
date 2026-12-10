@@ -41,7 +41,7 @@ The Knight enters a Deepnest arena, the gates slam shut, and the Hallowed Summon
 
 Down-slash the boss or a closed gate to pogo off it. The controls are also shown after **Start Game** and under **Controls** in the pause menu.
 
-Touch controls appear automatically on touchscreens. To test them in the Editor, tick **Force Touch Controls** on **Game Menus → Pause Menu** in the Arena scene.
+Touch controls appear automatically on phones and tablets, and on a touchscreen PC once you touch the screen. To test them in the Editor, tick **Force Touch Controls** on **Game Menus → Pause Menu** in the Arena scene.
 
 ## The boss
 
@@ -107,6 +107,5 @@ Editor tools (under **Tools > Hollow Warden**): **Build Deepnest Arena**, **Add 
 - **Quit Game** does nothing in the web build (browsers don't let a page close itself).
 - On a phone in the browser, sound starts after the first tap and the screen doesn't lock to landscape: turn the phone sideways.
 - On iPhones with a notch, the touch controls may sit partly under it in landscape.
-- Touch controls also appear on touchscreen laptops.
 
 See section 6 of the [final report](docs/phase3/final_report.md) for the full bug triage log.

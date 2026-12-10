@@ -194,7 +194,7 @@ flowchart TD
 | Prompts | "**E** Listen" appears over the totem when the Knight is close. It shows the Interact key for the device in use (keyboard or gamepad) and follows rebinding. |
 | Controls screen | Full-screen, solid black page after Start Game and in the pause menu: a controller picture and a legend with PlayStation prompts and keyboard keys. |
 | Totem menu | Speech bubble with typewriter text, then two large icons (Mask and the next Nail). Spent options are greyed out and can't be selected. |
-| Touch | On-screen joystick and buttons (section 1.2), hidden whenever a menu is open. They show automatically on touchscreens. |
+| Touch | On-screen joystick and buttons (section 1.2), hidden whenever a menu is open. They show at once on phones and tablets, and on a PC only after the screen is touched. |
 | Combat feedback | White flash on every hit, for the boss (0.12 s) and the Knight (0.18 s, then the red invulnerability flicker); hit sparks; dash afterimages. Hit-stop: 0.08 s when the Knight is hurt, 0.03 s on nail hits. Camera shake on gates, slams and hits. Post-processing reactions (section 3.6). |
 | Telegraphs | Every boss attack has a visual and an audio warning before it is dangerous: the throw's charging flame, the slam's floor markers, the dash's sinking shimmer. |
 
@@ -420,6 +420,7 @@ Full log, with causes: [`bug_log.md`](bug_log.md). Severity: Blocker, High, Medi
 | P3-06 | 40 ms periodic hitch | Medium | Editor work, not the game | Closed (Editor only) |
 | P3-07 | 399 ms frame | Low | Scene reload behind the fade | Closed (expected) |
 | P3-08 | 2 of 4 playtesters unsure where to go after the first kill | Low | Left as is for v1.0; signposting is future work (section 9) | Open (known issue) |
+| P3-09 | Windows build showed touch controls on a PC that reports touch hardware | Medium | On PCs the controls now wait for a real touch before appearing | Fixed |
 
 The Phase 2 open issues are resolved as follows:
 - **Real boss:** done.
@@ -442,7 +443,6 @@ The Phase 2 open issues are resolved as follows:
 | **Quit Game** does nothing in the web build | Low | Browsers don't let a page close itself |
 | Touch controls may sit partly under an iPhone's notch in landscape | Low | Not yet tested on a notched iPhone |
 | Web: no sound until the first tap; orientation not locked | Low | Browser rules; the player turns the phone sideways |
-| Touch controls also appear on touchscreen laptops | Low | By design: they show whenever a touchscreen is present |
 | The way to the totem after a kill isn't signposted (P3-08) | Low | Players find the open right gate on their own |
 
 ---

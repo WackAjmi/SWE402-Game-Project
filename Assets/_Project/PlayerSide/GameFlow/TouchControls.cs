@@ -15,12 +15,35 @@ namespace Hollow.PlayerSide.GameFlow
     ///   Jump -> South (X)   Attack -> West (Square)   Dash -> Right Trigger (R2)
     ///   Heal  -> East (Circle)   Interact -> North (Triangle)
     /// Created by the pause menu on touch devices; hidden while a menu or the totem's choice is open.
+    /// On a PC (or a desktop browser) they stay hidden until someone actually touches the screen, because
+    /// many PCs report a touchscreen (touch monitors, drawing tablets, some drivers) that nobody plays on.
     /// </summary>
     public class TouchControls : MonoBehaviour
     {
-        /// <summary>True on phones and tablets, and on PCs with a touchscreen.</summary>
+        /// <summary>
+        /// Whether to create the controls at all: on phones and tablets, and on PCs that report a
+        /// touchscreen. On a PC they then wait for a real touch before appearing.
+        /// </summary>
         public static bool ShouldShow(bool force) =>
             force || Application.isMobilePlatform || Touchscreen.current != null;
+
+        /// <summary>True once the screen has been touched this session (on the title screen too).</summary>
+        public static bool TouchSeen { get; private set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void WatchForTouch()
+        {
+            TouchSeen = false;
+            InputSystem.onAfterUpdate -= CheckForTouch;
+            InputSystem.onAfterUpdate += CheckForTouch;
+        }
+
+        static void CheckForTouch()
+        {
+            if (TouchSeen) return;
+            var screen = Touchscreen.current;
+            if (screen != null && screen.primaryTouch.press.isPressed) TouchSeen = true;
+        }
 
         static readonly Color Fill = new Color(0.04f, 0.04f, 0.07f, 0.45f);
         static readonly Color Edge = new Color(0.92f, 0.94f, 1f, 0.55f);
@@ -29,15 +52,21 @@ namespace Hollow.PlayerSide.GameFlow
 
         GameObject root;
         PauseMenu pauseMenu;
+        bool forced;
+
+        /// <summary>Phones and tablets, the Editor test option, or a PC whose screen has been touched.</summary>
+        bool Wanted => forced || Application.isMobilePlatform || TouchSeen;
 
         /// <summary>Builds the controls under the given parent (the pause menu's object).</summary>
-        public static TouchControls Create(Transform parent, MenuArt art, PauseMenu pause)
+        public static TouchControls Create(Transform parent, MenuArt art, PauseMenu pause, bool force = false)
         {
             var go = new GameObject("Touch Controls");
             go.transform.SetParent(parent, false);
             var controls = go.AddComponent<TouchControls>();
             controls.pauseMenu = pause;
+            controls.forced = force;
             controls.Build(art);
+            controls.root.SetActive(controls.Wanted);   // no flash of the controls on a PC that wasn't touched
             return controls;
         }
 
@@ -85,7 +114,7 @@ namespace Hollow.PlayerSide.GameFlow
         {
             // Out of the way while a menu or the totem's choice is up. Hiding them also releases
             // every on-screen control, so nothing stays held down.
-            bool hide = PauseMenu.IsPaused || DeathScreen.IsShowing || VictoryScreen.IsShowing || UpgradeTotem.IsOpen;
+            bool hide = !Wanted || PauseMenu.IsPaused || DeathScreen.IsShowing || VictoryScreen.IsShowing || UpgradeTotem.IsOpen;
             if (root.activeSelf == hide) root.SetActive(!hide);
         }
 

@@ -42,7 +42,7 @@ namespace Hollow.PlayerSide.GameFlow
             MenuKit.EnsureEventSystem();
             Build();
             root.SetActive(false);
-            if (TouchControls.ShouldShow(forceTouchControls)) TouchControls.Create(transform, art, this);
+            if (TouchControls.ShouldShow(forceTouchControls)) TouchControls.Create(transform, art, this, forceTouchControls);
         }
 
         /// <summary>Pauses if the game can be paused right now (the touch controls' pause button).</summary>
